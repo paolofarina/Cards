@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Una tessera bianca con un codice a barre, dentro l'area sicura dell'icona. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M31,36h46a5,5 0,0 1,5 5v26a5,5 0,0 1,-5 5h-46a5,5 0,0 1,-5 -5v-26a5,5 0,0 1,5 -5z" />
+    <path
+        android:fillColor="#16263F"
+        android:pathData="M34,44h3v20h-3zM39,44h1.5v20h-1.5zM43,44h4v20h-4zM49,44h1.5v20h-1.5zM52.5,44h3v20h-3zM58,44h1.5v20h-1.5zM61.5,44h4v20h-4zM67.5,44h1.5v20h-1.5zM71,44h3v20h-3z" />
+</vector>

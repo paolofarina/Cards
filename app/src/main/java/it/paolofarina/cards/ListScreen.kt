@@ -1,0 +1,134 @@
+package it.paolofarina.cards
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ListScreen(
+    cards: List<Card>,
+    onOpen: (Card) -> Unit,
+    onAdd: () -> Unit,
+) {
+    Scaffold(
+        topBar = { TopAppBar(title = { Text("Tessere") }) },
+        floatingActionButton = {
+            FloatingActionButton(onClick = onAdd) {
+                Icon(Icons.Filled.Add, contentDescription = "Aggiungi tessera")
+            }
+        },
+    ) { padding ->
+        if (cards.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(32.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "Nessuna tessera.\nTocca + per aggiungere la prima.",
+                    textAlign = TextAlign.Center,
+                )
+            }
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 150.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+                // Spazio in fondo perché il pulsante + non copra l'ultima riga.
+                contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 96.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(cards, key = { it.id }) { card ->
+                    CardTile(card = card, onClick = { onOpen(card) })
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CardTile(card: Card, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(1.586f) // proporzioni di una tessera vera
+            .clip(RoundedCornerShape(14.dp))
+            .background(tileColor(card.name))
+            .clickable(onClick = onClick)
+            .padding(12.dp),
+    ) {
+        Text(
+            text = initials(card.name),
+            color = Color.White.copy(alpha = 0.28f),
+            fontSize = 40.sp,
+            fontWeight = FontWeight.Black,
+            modifier = Modifier.align(Alignment.TopEnd),
+        )
+        Text(
+            text = card.name,
+            color = Color.White,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.BottomStart),
+        )
+    }
+}
+
+private val TILE_COLORS = listOf(
+    Color(0xFF1E5AA8),
+    Color(0xFFB3261E),
+    Color(0xFF1B7F5C),
+    Color(0xFF8E3B9E),
+    Color(0xFFC25E00),
+    Color(0xFF00707F),
+    Color(0xFF5B5F97),
+    Color(0xFF9C2F5A),
+    Color(0xFF3F6B1F),
+    Color(0xFF37474F),
+)
+
+/** Stesso nome, stesso colore: la tessera si riconosce a colpo d'occhio. */
+private fun tileColor(name: String): Color =
+    TILE_COLORS[Math.floorMod(name.trim().lowercase().hashCode(), TILE_COLORS.size)]
+
+private fun initials(name: String): String =
+    name.trim()
+        .split(Regex("\\s+"))
+        .filter { it.isNotEmpty() }
+        .take(2)
+        .joinToString("") { it.take(1).uppercase() }

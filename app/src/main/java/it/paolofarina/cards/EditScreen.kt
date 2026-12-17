@@ -1,0 +1,214 @@
+package it.paolofarina.cards
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
+import java.util.UUID
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EditScreen(
+    existing: Card?,
+    onSave: (Card) -> Unit,
+    onDelete: (() -> Unit)?,
+    onBack: () -> Unit,
+) {
+    var name by rememberSaveable { mutableStateOf(existing?.name ?: "") }
+    var code by rememberSaveable { mutableStateOf(existing?.code ?: "") }
+    var format by rememberSaveable { mutableStateOf(existing?.format ?: DEFAULT_FORMAT) }
+    var formatMenuOpen by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    // La scansione compila codice e formato: è il modo più sicuro per
+    // ottenere una tessera che in cassa viene letta.
+    val scanner = rememberLauncherForActivityResult(ScanContract()) { result ->
+        val contents = result.contents
+        if (contents != null) {
+            code = contents
+            format = result.formatName ?: DEFAULT_FORMAT
+        }
+    }
+
+    val cleanCode = code.trim()
+    val codeIsValid = remember(cleanCode, format) {
+        cleanCode.isNotEmpty() && encodeBarcode(cleanCode, format) != null
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(if (existing == null) "Nuova tessera" else "Modifica tessera") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Indietro")
+                    }
+                },
+                actions = {
+                    if (onDelete != null) {
+                        IconButton(onClick = { confirmDelete = true }) {
+                            Icon(Icons.Filled.Delete, contentDescription = "Elimina")
+                        }
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Button(
+                onClick = {
+                    val options = ScanOptions()
+                    options.setPrompt("Inquadra il codice della tessera")
+                    options.setBeepEnabled(false)
+                    options.setOrientationLocked(true)
+                    scanner.launch(options)
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Scansiona il codice")
+            }
+
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Nome") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            OutlinedTextField(
+                value = code,
+                onValueChange = { code = it },
+                label = { Text("Codice") },
+                singleLine = true,
+                isError = cleanCode.isNotEmpty() && !codeIsValid,
+                supportingText = {
+                    if (cleanCode.isNotEmpty() && !codeIsValid) {
+                        Text("Codice non valido per il formato ${formatLabel(format)}.")
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Box {
+                OutlinedButton(onClick = { formatMenuOpen = true }) {
+                    Text("Formato: ${formatLabel(format)}")
+                }
+                DropdownMenu(
+                    expanded = formatMenuOpen,
+                    onDismissRequest = { formatMenuOpen = false },
+                ) {
+                    FORMATS.forEach { (id, label) ->
+                        DropdownMenuItem(
+                            text = { Text(label) },
+                            onClick = {
+                                format = id
+                                formatMenuOpen = false
+                            },
+                        )
+                    }
+                }
+            }
+
+            if (codeIsValid) {
+                Surface(
+                    color = Color.White,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    BarcodeImage(
+                        code = cleanCode,
+                        format = format,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 16.dp),
+                    )
+                }
+            }
+
+            Button(
+                onClick = {
+                    onSave(
+                        Card(
+                            id = existing?.id ?: UUID.randomUUID().toString(),
+                            name = name.trim(),
+                            code = cleanCode,
+                            format = format,
+                        )
+                    )
+                },
+                enabled = name.isNotBlank() && codeIsValid,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Salva")
+            }
+        }
+    }
+
+    if (confirmDelete && onDelete != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Eliminare la tessera?") },
+            text = { Text("La tessera \"${existing?.name ?: ""}\" verrà rimossa da questo telefono.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmDelete = false
+                        onDelete()
+                    },
+                ) {
+                    Text("Elimina")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) {
+                    Text("Annulla")
+                }
+            },
+        )
+    }
+}
