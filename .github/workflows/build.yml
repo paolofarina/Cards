@@ -39,8 +39,18 @@ jobs:
           KEYSTORE="$RUNNER_TEMP/signing.p12"
           if [ -n "$SIGNING_KEYSTORE_B64" ]; then
             # Chiave fissa dai secret del repository.
-            printf '%s' "$SIGNING_KEYSTORE_B64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE"
+            printf '%s' "$SIGNING_KEYSTORE_B64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE" || true
             PASSWORD="$SIGNING_PASSWORD"
+            # Controllo subito che i due secret vadano d'accordo: meglio un
+            # errore chiaro qui che uno oscuro durante la firma.
+            if ! keytool -list -keystore "$KEYSTORE" -storetype PKCS12 \
+                 -storepass "$PASSWORD" -alias cards > /dev/null 2>&1; then
+              echo "::error::SIGNING_KEYSTORE_B64 e SIGNING_PASSWORD non formano un keystore valido con alias 'cards'."
+              exit 1
+            fi
+            echo "Chiave fissa riconosciuta. Impronta del certificato:"
+            keytool -list -v -keystore "$KEYSTORE" -storetype PKCS12 \
+              -storepass "$PASSWORD" -alias cards | grep 'SHA256:' || true
             echo "TEMP_KEY=false" >> "$GITHUB_ENV"
           else
             # Nessun secret: chiave usa e getta, valida solo per questa build.
