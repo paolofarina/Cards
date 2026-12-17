@@ -11,7 +11,30 @@ data class Card(
     val name: String,
     val code: String,
     val format: String,
+    /** Quante volte la tessera è stata aperta dall'elenco. */
+    val uses: Int = 0,
 )
+
+/** Quante tessere al massimo finiscono nella sezione "Più usate". */
+const val FREQUENT_COUNT = 4
+
+/**
+ * Divide l'elenco in due: le più aperte (dalla più usata in giù) e tutte le
+ * altre in ordine alfabetico. Con poche tessere la divisione non serve e
+ * resta solo l'ordine alfabetico.
+ */
+fun splitByUse(cards: List<Card>): Pair<List<Card>, List<Card>> {
+    val alphabetical = cards.sortedBy { it.name.lowercase() }
+    if (alphabetical.size <= FREQUENT_COUNT) return emptyList<Card>() to alphabetical
+
+    // L'ordinamento è stabile: a parità di aperture vale l'ordine alfabetico.
+    val frequent = alphabetical
+        .filter { it.uses > 0 }
+        .sortedByDescending { it.uses }
+        .take(FREQUENT_COUNT)
+    val frequentIds = frequent.map { it.id }.toSet()
+    return frequent to alphabetical.filterNot { it.id in frequentIds }
+}
 
 /**
  * Tessere salvate in un solo file JSON nella memoria privata dell'app.
@@ -35,6 +58,15 @@ class CardStore(context: Context) {
         persist()
     }
 
+    /** Conta un'apertura: serve a portare in cima le tessere più usate. */
+    fun markUsed(id: String) {
+        val index = cards.indexOfFirst { it.id == id }
+        if (index < 0) return
+        val card = cards[index]
+        cards[index] = card.copy(uses = card.uses + 1)
+        persist()
+    }
+
     fun delete(id: String) {
         cards.removeAll { it.id == id }
         persist()
@@ -49,6 +81,7 @@ class CardStore(context: Context) {
                     .put("name", card.name)
                     .put("code", card.code)
                     .put("format", card.format)
+                    .put("uses", card.uses)
             )
         }
         val text = JSONObject().put("version", 1).put("cards", array).toString()
@@ -74,6 +107,7 @@ class CardStore(context: Context) {
                     name = item.getString("name"),
                     code = item.getString("code"),
                     format = item.optString("format", DEFAULT_FORMAT),
+                    uses = item.optInt("uses", 0),
                 )
             }
         } catch (e: Exception) {

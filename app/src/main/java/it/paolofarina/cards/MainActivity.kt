@@ -104,8 +104,11 @@ fun CardsApp(store: CardStore) {
         }
 
         else -> ListScreen(
-            cards = store.cards.sortedBy { it.name.lowercase() },
-            onOpen = { opened -> route = "view:${opened.id}" },
+            cards = store.cards.toList(),
+            onOpen = { opened ->
+                store.markUsed(opened.id)
+                route = "view:${opened.id}"
+            },
             onAdd = { route = "new" },
         )
     }

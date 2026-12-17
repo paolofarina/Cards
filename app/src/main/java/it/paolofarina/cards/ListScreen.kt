@@ -10,18 +10,21 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,12 +42,23 @@ fun ListScreen(
     onOpen: (Card) -> Unit,
     onAdd: () -> Unit,
 ) {
+    val (frequent, others) = remember(cards) { splitByUse(cards) }
+
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Tessere") }) },
-        floatingActionButton = {
-            FloatingActionButton(onClick = onAdd) {
-                Icon(Icons.Filled.Add, contentDescription = "Aggiungi tessera")
-            }
+        topBar = {
+            TopAppBar(
+                title = { Text("Tessere") },
+                actions = {
+                    // In alto, così resta raggiungibile con una mano sola e
+                    // non copre l'ultima riga dell'elenco.
+                    FilledTonalIconButton(
+                        onClick = onAdd,
+                        modifier = Modifier.padding(end = 8.dp),
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = "Aggiungi tessera")
+                    }
+                },
+            )
         },
     ) { padding ->
         if (cards.isEmpty()) {
@@ -56,7 +70,7 @@ fun ListScreen(
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    text = "Nessuna tessera.\nTocca + per aggiungere la prima.",
+                    text = "Nessuna tessera.\nTocca + in alto per aggiungere la prima.",
                     textAlign = TextAlign.Center,
                 )
             }
@@ -66,17 +80,39 @@ fun ListScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
-                // Spazio in fondo perché il pulsante + non copra l'ultima riga.
-                contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 96.dp),
+                contentPadding = PaddingValues(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                items(cards, key = { it.id }) { card ->
+                if (frequent.isNotEmpty()) {
+                    item(key = "header-frequent", span = { GridItemSpan(maxLineSpan) }) {
+                        SectionLabel("Più usate")
+                    }
+                    items(frequent, key = { it.id }) { card ->
+                        CardTile(card = card, onClick = { onOpen(card) })
+                    }
+                    if (others.isNotEmpty()) {
+                        item(key = "header-others", span = { GridItemSpan(maxLineSpan) }) {
+                            SectionLabel("Tutte le altre")
+                        }
+                    }
+                }
+                items(others, key = { it.id }) { card ->
                     CardTile(card = card, onClick = { onOpen(card) })
                 }
             }
         }
     }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp),
+    )
 }
 
 @Composable

@@ -72,10 +72,25 @@ fun EditScreen(
         cleanCode.isNotEmpty() && encodeBarcode(cleanCode, format) != null
     }
 
+    val canSave = name.isNotBlank() && codeIsValid
+    val save = {
+        val trimmedName = name.trim()
+        onSave(
+            // In modifica si conserva il contatore di aperture.
+            existing?.copy(name = trimmedName, code = cleanCode, format = format)
+                ?: Card(
+                    id = UUID.randomUUID().toString(),
+                    name = trimmedName,
+                    code = cleanCode,
+                    format = format,
+                )
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (existing == null) "Nuova tessera" else "Modifica tessera") },
+                title = { Text(if (existing == null) "Nuova tessera" else "Modifica") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Indietro")
@@ -86,6 +101,14 @@ fun EditScreen(
                         IconButton(onClick = { confirmDelete = true }) {
                             Icon(Icons.Filled.Delete, contentDescription = "Elimina")
                         }
+                    }
+                    // Salva sta in alto: in basso finirebbe sotto la tastiera.
+                    Button(
+                        onClick = save,
+                        enabled = canSave,
+                        modifier = Modifier.padding(start = 4.dp, end = 8.dp),
+                    ) {
+                        Text("Salva")
                     }
                 },
             )
@@ -168,23 +191,6 @@ fun EditScreen(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 16.dp),
                     )
                 }
-            }
-
-            Button(
-                onClick = {
-                    onSave(
-                        Card(
-                            id = existing?.id ?: UUID.randomUUID().toString(),
-                            name = name.trim(),
-                            code = cleanCode,
-                            format = format,
-                        )
-                    )
-                },
-                enabled = name.isNotBlank() && codeIsValid,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("Salva")
             }
         }
     }
