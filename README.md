@@ -9,10 +9,16 @@ App Android ("Tessere") per tenere le tessere fedeltà sul telefono: leggera, se
 - Codice a tutto schermo con luminosità al massimo, pronto per la cassa.
 - Modifica ed eliminazione.
 - Esportazione e importazione su file, per cambiare telefono o condividere le tessere.
+- Controllo degli aggiornamenti ogni due giorni, con avviso nell'elenco.
 
 ## Come si installa
 
 Ogni push avvia la compilazione su GitHub Actions. L'APK finisce nella pagina **Releases** del repository: si scarica dal telefono e si installa.
+
+- Le build da `main` sono le versioni stabili: sono quelle che l'app propone come aggiornamento.
+- Le build dai rami di lavoro sono marcate "prerelease" e l'app le ignora.
+
+Il controllo degli aggiornamenti legge l'ultima release dalle API pubbliche di GitHub, quindi funziona finché il repository resta pubblico.
 
 ## Firma
 

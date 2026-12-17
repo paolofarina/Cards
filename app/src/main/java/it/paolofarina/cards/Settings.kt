@@ -3,6 +3,7 @@ package it.paolofarina.cards
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 const val DEFAULT_HALF_LIFE_DAYS = 14
@@ -23,12 +24,55 @@ class Settings(context: Context) {
     var halfLifeDays by mutableIntStateOf(prefs.getInt(KEY_HALF_LIFE, DEFAULT_HALF_LIFE_DAYS))
         private set
 
+    /** Quando è riuscito l'ultimo controllo degli aggiornamenti. 0 se mai. */
+    var lastUpdateCheck: Long = prefs.getLong(KEY_LAST_CHECK, 0L)
+        private set
+
+    /** Versione più recente di quella installata, se l'ultimo controllo ne ha trovata una. */
+    var availableUpdate by mutableStateOf(loadUpdate())
+        private set
+
     fun updateHalfLife(days: Int) {
         halfLifeDays = days
         prefs.edit().putInt(KEY_HALF_LIFE, days).apply()
     }
 
+    fun saveUpdateCheck(now: Long, update: UpdateInfo?) {
+        lastUpdateCheck = now
+        availableUpdate = update
+        prefs.edit()
+            .putLong(KEY_LAST_CHECK, now)
+            .putInt(KEY_UPDATE_CODE, update?.versionCode ?: 0)
+            .putString(KEY_UPDATE_NAME, update?.versionName)
+            .putString(KEY_UPDATE_URL, update?.url)
+            .apply()
+    }
+
+    /** Dopo un aggiornamento l'avviso ricordato non serve più. */
+    fun dropUpdateIfInstalled(installedCode: Int) {
+        val update = availableUpdate ?: return
+        if (update.versionCode <= installedCode) {
+            availableUpdate = null
+            prefs.edit()
+                .remove(KEY_UPDATE_CODE)
+                .remove(KEY_UPDATE_NAME)
+                .remove(KEY_UPDATE_URL)
+                .apply()
+        }
+    }
+
+    private fun loadUpdate(): UpdateInfo? {
+        val code = prefs.getInt(KEY_UPDATE_CODE, 0)
+        val name = prefs.getString(KEY_UPDATE_NAME, null)
+        val url = prefs.getString(KEY_UPDATE_URL, null)
+        return if (code > 0 && name != null && url != null) UpdateInfo(code, name, url) else null
+    }
+
     private companion object {
         const val KEY_HALF_LIFE = "halfLifeDays"
+        const val KEY_LAST_CHECK = "lastUpdateCheck"
+        const val KEY_UPDATE_CODE = "updateVersionCode"
+        const val KEY_UPDATE_NAME = "updateVersionName"
+        const val KEY_UPDATE_URL = "updateUrl"
     }
 }

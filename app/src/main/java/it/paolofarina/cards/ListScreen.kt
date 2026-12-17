@@ -4,7 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,12 +19,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -42,9 +46,11 @@ import androidx.compose.ui.unit.sp
 fun ListScreen(
     cards: List<Card>,
     halfLifeDays: Int,
+    update: UpdateInfo?,
     onOpen: (Card) -> Unit,
     onAdd: () -> Unit,
     onSettings: () -> Unit,
+    onDownloadUpdate: () -> Unit,
 ) {
     // Ricalcolato a ogni ingresso nell'elenco e a ogni modifica delle tessere.
     val (frequent, others) = remember(cards, halfLifeDays) {
@@ -73,47 +79,87 @@ fun ListScreen(
             }
         },
     ) { padding ->
-        if (cards.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .padding(32.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = "Nessuna tessera.\nTocca + in alto per aggiungere la prima.",
-                    textAlign = TextAlign.Center,
-                )
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
+        ) {
+            if (update != null) {
+                UpdateBanner(update = update, onDownload = onDownloadUpdate)
             }
-        } else {
-            LazyVerticalGrid(
-                columns = GridCells.Adaptive(minSize = 150.dp),
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
-                // Spazio in fondo perché l'ingranaggio non copra l'ultima riga.
-                contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 80.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (frequent.isNotEmpty()) {
-                    item(key = "header-frequent", span = { GridItemSpan(maxLineSpan) }) {
-                        SectionLabel("Più usate")
-                    }
-                    items(frequent, key = { it.id }) { card ->
-                        CardTile(card = card, onClick = { onOpen(card) })
-                    }
-                    if (others.isNotEmpty()) {
-                        item(key = "header-others", span = { GridItemSpan(maxLineSpan) }) {
-                            SectionLabel("Tutte le altre")
-                        }
-                    }
+            if (cards.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(32.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Nessuna tessera.\nTocca + in alto per aggiungere la prima.",
+                        textAlign = TextAlign.Center,
+                    )
                 }
-                items(others, key = { it.id }) { card ->
-                    CardTile(card = card, onClick = { onOpen(card) })
+            } else {
+                CardGrid(frequent = frequent, others = others, onOpen = onOpen)
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateBanner(update: UpdateInfo, onDownload: () -> Unit) {
+    Surface(
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 12.dp, top = 8.dp, end = 12.dp),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, top = 8.dp, end = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "Aggiornamento disponibile: ${update.versionName}",
+                modifier = Modifier.weight(1f),
+            )
+            Button(onClick = onDownload) {
+                Text("Scarica")
+            }
+        }
+    }
+}
+
+@Composable
+private fun CardGrid(
+    frequent: List<Card>,
+    others: List<Card>,
+    onOpen: (Card) -> Unit,
+) {
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minSize = 150.dp),
+        modifier = Modifier.fillMaxSize(),
+        // Spazio in fondo perché l'ingranaggio non copra l'ultima riga.
+        contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 80.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (frequent.isNotEmpty()) {
+            item(key = "header-frequent", span = { GridItemSpan(maxLineSpan) }) {
+                SectionLabel("Più usate")
+            }
+            items(frequent, key = { it.id }) { card ->
+                CardTile(card = card, onClick = { onOpen(card) })
+            }
+            if (others.isNotEmpty()) {
+                item(key = "header-others", span = { GridItemSpan(maxLineSpan) }) {
+                    SectionLabel("Tutte le altre")
                 }
             }
+        }
+        items(others, key = { it.id }) { card ->
+            CardTile(card = card, onClick = { onOpen(card) })
         }
     }
 }

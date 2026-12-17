@@ -13,12 +13,14 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.CancellationException
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,6 +57,23 @@ fun CardsTheme(content: @Composable () -> Unit) {
 @Composable
 fun CardsApp(store: CardStore, settings: Settings) {
     var route by rememberSaveable { mutableStateOf("list") }
+    val context = LocalContext.current
+
+    // Controllo aggiornamenti in sottofondo, al massimo ogni due giorni.
+    // Senza rete non succede nulla: si riprova al prossimo avvio.
+    LaunchedEffect(Unit) {
+        settings.dropUpdateIfInstalled(installedVersionCode(context))
+        val elapsed = System.currentTimeMillis() - settings.lastUpdateCheck
+        if (elapsed >= UPDATE_CHECK_INTERVAL_MS) {
+            try {
+                checkForUpdate(context, settings)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Rete assente o GitHub non raggiungibile.
+            }
+        }
+    }
 
     val id = route.substringAfter(':', "")
     val card = if (id.isEmpty()) null else store.get(id)
@@ -115,6 +134,8 @@ fun CardsApp(store: CardStore, settings: Settings) {
         else -> ListScreen(
             cards = store.cards.toList(),
             halfLifeDays = settings.halfLifeDays,
+            update = settings.availableUpdate,
+            onDownloadUpdate = { settings.availableUpdate?.let { openUrl(context, it.url) } },
             onOpen = { opened ->
                 store.markUsed(opened.id, settings.halfLifeDays)
                 route = "view:${opened.id}"

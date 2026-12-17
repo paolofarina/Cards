@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -53,6 +54,7 @@ fun SettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var message by rememberSaveable { mutableStateOf("") }
+    var updateMessage by rememberSaveable { mutableStateOf("") }
 
     // Il file lo sceglie l'utente (Download, Drive...): non servono permessi.
     val exporter = rememberLauncherForActivityResult(
@@ -172,6 +174,52 @@ fun SettingsScreen(
                 ) {
                     RadioButton(selected = selected, onClick = null)
                     Text(text = label, modifier = Modifier.padding(start = 12.dp))
+                }
+            }
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+
+            SectionTitle("Aggiornamenti")
+            Text(
+                text = "L'app controlla da sola ogni due giorni e ti avvisa nell'elenco.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            OutlinedButton(
+                onClick = {
+                    scope.launch {
+                        updateMessage = "Controllo in corso…"
+                        updateMessage = try {
+                            val found = checkForUpdate(context, settings)
+                            if (found == null) {
+                                "Hai già l'ultima versione."
+                            } else {
+                                "Disponibile la versione ${found.versionName}."
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            "Controllo non riuscito: serve la connessione."
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Controlla aggiornamenti")
+            }
+            if (updateMessage.isNotEmpty()) {
+                Text(
+                    text = updateMessage,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            val update = settings.availableUpdate
+            if (update != null) {
+                Button(
+                    onClick = { openUrl(context, update.url) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Scarica la versione ${update.versionName}")
                 }
             }
 
