@@ -25,9 +25,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val store = CardStore(applicationContext)
+        val settings = Settings(applicationContext)
         setContent {
             CardsTheme {
-                CardsApp(store)
+                CardsApp(store, settings)
             }
         }
     }
@@ -48,16 +49,18 @@ fun CardsTheme(content: @Composable () -> Unit) {
 
 /**
  * Navigazione minima, senza librerie: la schermata corrente è una stringa
- * ("list", "new", "view:ID", "edit:ID") che sopravvive alla rotazione.
+ * ("list", "new", "settings", "view:ID", "edit:ID") che sopravvive alla
+ * rotazione.
  */
 @Composable
-fun CardsApp(store: CardStore) {
+fun CardsApp(store: CardStore, settings: Settings) {
     var route by rememberSaveable { mutableStateOf("list") }
 
     val id = route.substringAfter(':', "")
     val card = if (id.isEmpty()) null else store.get(id)
     val screen = when {
         route == "new" -> "new"
+        route == "settings" -> "settings"
         route.startsWith("view:") && card != null -> "view"
         route.startsWith("edit:") && card != null -> "edit"
         else -> "list"
@@ -103,13 +106,21 @@ fun CardsApp(store: CardStore) {
             )
         }
 
+        "settings" -> SettingsScreen(
+            store = store,
+            settings = settings,
+            onBack = { route = "list" },
+        )
+
         else -> ListScreen(
             cards = store.cards.toList(),
+            halfLifeDays = settings.halfLifeDays,
             onOpen = { opened ->
-                store.markUsed(opened.id)
+                store.markUsed(opened.id, settings.halfLifeDays)
                 route = "view:${opened.id}"
             },
             onAdd = { route = "new" },
+            onSettings = { route = "settings" },
         )
     }
 }

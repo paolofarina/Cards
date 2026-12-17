@@ -23,46 +23,107 @@ data class Card(
 /** Quante tessere al massimo finiscono nella sezione "Più usate". */
 const val FREQUENT_COUNT = 4
 
-/** Ogni apertura vale 1 punto; il punteggio si dimezza ogni tot giorni. */
-const val HALF_LIFE_DAYS = 14.0
-
 /** Sotto questa soglia la tessera esce da "Più usate" anche se c'è posto. */
 const val MIN_FREQUENT_SCORE = 0.2
 
 private const val DAY_MS = 86_400_000.0
 
 /**
- * Punteggio d'uso a un dato istante. Conta sia quanto spesso sia quanto di
- * recente: una tessera usata ogni giorno per un anno e poi abbandonata perde
- * metà del punteggio ogni [HALF_LIFE_DAYS] giorni, quindi una nuova abitudine
- * la supera in un paio di settimane invece che in un anno.
+ * Punteggio d'uso a un dato istante. Ogni apertura vale 1 punto e il
+ * punteggio si dimezza ogni [halfLifeDays] giorni: conta sia quanto spesso
+ * sia quanto di recente. Una tessera usata ogni giorno per un anno e poi
+ * abbandonata viene superata in poche settimane, non dopo un altro anno.
  */
-fun Card.scoreAt(now: Long): Double {
+fun Card.scoreAt(now: Long, halfLifeDays: Int): Double {
     if (lastUsed <= 0L) return 0.0
     val days = (now - lastUsed).coerceAtLeast(0L) / DAY_MS
-    return score * 0.5.pow(days / HALF_LIFE_DAYS)
+    return score * 0.5.pow(days / halfLifeDays)
 }
 
 /** La tessera dopo un'apertura avvenuta all'istante [now]. */
-fun Card.usedAt(now: Long): Card =
-    copy(uses = uses + 1, score = scoreAt(now) + 1.0, lastUsed = now)
+fun Card.usedAt(now: Long, halfLifeDays: Int): Card =
+    copy(uses = uses + 1, score = scoreAt(now, halfLifeDays) + 1.0, lastUsed = now)
 
 /**
  * Divide l'elenco in due: le più usate di recente (dal punteggio più alto in
  * giù) e tutte le altre in ordine alfabetico. Con poche tessere la divisione
  * non serve e resta solo l'ordine alfabetico.
  */
-fun splitByUse(cards: List<Card>, now: Long): Pair<List<Card>, List<Card>> {
+fun splitByUse(cards: List<Card>, now: Long, halfLifeDays: Int): Pair<List<Card>, List<Card>> {
     val alphabetical = cards.sortedBy { it.name.lowercase() }
     if (alphabetical.size <= FREQUENT_COUNT) return emptyList<Card>() to alphabetical
 
     // L'ordinamento è stabile: a parità di punteggio vale l'ordine alfabetico.
     val frequent = alphabetical
-        .filter { it.scoreAt(now) >= MIN_FREQUENT_SCORE }
-        .sortedByDescending { it.scoreAt(now) }
+        .filter { it.scoreAt(now, halfLifeDays) >= MIN_FREQUENT_SCORE }
+        .sortedByDescending { it.scoreAt(now, halfLifeDays) }
         .take(FREQUENT_COUNT)
     val frequentIds = frequent.map { it.id }.toSet()
     return frequent to alphabetical.filterNot { it.id in frequentIds }
+}
+
+/** Formato del file: lo stesso per il salvataggio interno e per l'esportazione. */
+fun cardsToJson(cards: List<Card>): String {
+    val array = JSONArray()
+    for (card in cards) {
+        array.put(
+            JSONObject()
+                .put("id", card.id)
+                .put("name", card.name)
+                .put("code", card.code)
+                .put("format", card.format)
+                .put("uses", card.uses)
+                .put("score", card.score)
+                .put("lastUsed", card.lastUsed)
+        )
+    }
+    return JSONObject().put("version", 1).put("cards", array).toString(2)
+}
+
+/** Lancia un'eccezione se il testo non è un file di tessere valido. */
+fun cardsFromJson(text: String): List<Card> {
+    val array = JSONObject(text).getJSONArray("cards")
+    return (0 until array.length()).map { i ->
+        val item = array.getJSONObject(i)
+        Card(
+            id = item.getString("id"),
+            name = item.getString("name"),
+            code = item.getString("code"),
+            format = item.optString("format", DEFAULT_FORMAT),
+            uses = item.optInt("uses", 0),
+            score = item.optDouble("score", 0.0),
+            lastUsed = item.optLong("lastUsed", 0L),
+        )
+    }
+}
+
+data class ImportResult(val added: Int, val skipped: Int)
+
+/**
+ * Unisce le tessere importate a quelle presenti. Una tessera è "già
+ * presente" se ha lo stesso identificativo oppure lo stesso codice nello
+ * stesso formato: in quel caso resta quella locale.
+ *
+ * Le statistiche d'uso si conservano solo se l'elenco locale è vuoto, cioè
+ * quando si ripristina un backup. Se invece si aggiungono tessere a un
+ * elenco esistente (per esempio quelle di un familiare), le sue abitudini
+ * non devono decidere l'ordine su questo telefono.
+ */
+fun mergeImported(existing: List<Card>, imported: List<Card>): Pair<List<Card>, ImportResult> {
+    val keepStats = existing.isEmpty()
+    val result = existing.toMutableList()
+    var skipped = 0
+    for (card in imported) {
+        val duplicate = result.any {
+            it.id == card.id || (it.code == card.code && it.format == card.format)
+        }
+        if (duplicate || card.name.isBlank() || card.code.isBlank()) {
+            skipped++
+        } else {
+            result.add(if (keepStats) card else card.copy(uses = 0, score = 0.0, lastUsed = 0L))
+        }
+    }
+    return result to ImportResult(added = result.size - existing.size, skipped = skipped)
 }
 
 /**
@@ -88,10 +149,10 @@ class CardStore(context: Context) {
     }
 
     /** Conta un'apertura: serve a portare in cima le tessere più usate. */
-    fun markUsed(id: String) {
+    fun markUsed(id: String, halfLifeDays: Int) {
         val index = cards.indexOfFirst { it.id == id }
         if (index < 0) return
-        cards[index] = cards[index].usedAt(System.currentTimeMillis())
+        cards[index] = cards[index].usedAt(System.currentTimeMillis(), halfLifeDays)
         persist()
     }
 
@@ -100,21 +161,21 @@ class CardStore(context: Context) {
         persist()
     }
 
-    private fun persist() {
-        val array = JSONArray()
-        for (card in cards) {
-            array.put(
-                JSONObject()
-                    .put("id", card.id)
-                    .put("name", card.name)
-                    .put("code", card.code)
-                    .put("format", card.format)
-                    .put("uses", card.uses)
-                    .put("score", card.score)
-                    .put("lastUsed", card.lastUsed)
-            )
+    fun exportJson(): String = cardsToJson(cards.toList())
+
+    /** Lancia un'eccezione, senza modificare nulla, se il file non è valido. */
+    fun importJson(text: String): ImportResult {
+        val (merged, result) = mergeImported(cards.toList(), cardsFromJson(text))
+        if (result.added > 0) {
+            cards.clear()
+            cards.addAll(merged)
+            persist()
         }
-        val text = JSONObject().put("version", 1).put("cards", array).toString()
+        return result
+    }
+
+    private fun persist() {
+        val text = cardsToJson(cards.toList())
 
         // Scrittura su file temporaneo e rinomina: se l'app viene chiusa a
         // metà, il file buono resta intatto.
@@ -129,19 +190,7 @@ class CardStore(context: Context) {
     private fun load(): List<Card> {
         if (!file.exists()) return emptyList()
         return try {
-            val array = JSONObject(file.readText()).getJSONArray("cards")
-            (0 until array.length()).map { i ->
-                val item = array.getJSONObject(i)
-                Card(
-                    id = item.getString("id"),
-                    name = item.getString("name"),
-                    code = item.getString("code"),
-                    format = item.optString("format", DEFAULT_FORMAT),
-                    uses = item.optInt("uses", 0),
-                    score = item.optDouble("score", 0.0),
-                    lastUsed = item.optLong("lastUsed", 0L),
-                )
-            }
+            cardsFromJson(file.readText())
         } catch (e: Exception) {
             // File illeggibile: lo mettiamo da parte invece di sovrascriverlo.
             runCatching {

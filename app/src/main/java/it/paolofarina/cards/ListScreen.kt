@@ -16,11 +16,13 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -39,12 +41,14 @@ import androidx.compose.ui.unit.sp
 @Composable
 fun ListScreen(
     cards: List<Card>,
+    halfLifeDays: Int,
     onOpen: (Card) -> Unit,
     onAdd: () -> Unit,
+    onSettings: () -> Unit,
 ) {
     // Ricalcolato a ogni ingresso nell'elenco e a ogni modifica delle tessere.
-    val (frequent, others) = remember(cards) {
-        splitByUse(cards, System.currentTimeMillis())
+    val (frequent, others) = remember(cards, halfLifeDays) {
+        splitByUse(cards, System.currentTimeMillis(), halfLifeDays)
     }
 
     Scaffold(
@@ -62,6 +66,11 @@ fun ListScreen(
                     }
                 },
             )
+        },
+        floatingActionButton = {
+            SmallFloatingActionButton(onClick = onSettings) {
+                Icon(Icons.Filled.Settings, contentDescription = "Impostazioni")
+            }
         },
     ) { padding ->
         if (cards.isEmpty()) {
@@ -83,7 +92,8 @@ fun ListScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
-                contentPadding = PaddingValues(12.dp),
+                // Spazio in fondo perché l'ingranaggio non copra l'ultima riga.
+                contentPadding = PaddingValues(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 80.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {

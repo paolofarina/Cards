@@ -5,9 +5,10 @@ App Android ("Tessere") per tenere le tessere fedeltà sul telefono: leggera, se
 ## Cosa fa
 
 - Aggiunta di una tessera con scansione del codice dalla fotocamera, oppure a mano.
-- Elenco a riquadri colorati.
+- Elenco a riquadri colorati, con le tessere più usate di recente in cima.
 - Codice a tutto schermo con luminosità al massimo, pronto per la cassa.
 - Modifica ed eliminazione.
+- Esportazione e importazione su file, per cambiare telefono o condividere le tessere.
 
 ## Come si installa
 

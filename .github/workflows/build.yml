@@ -59,8 +59,17 @@ jobs:
       - name: Prepara APK
         run: |
           VERSION="0.1.${VERSION_CODE}"
-          cp app/build/outputs/apk/release/app-release.apk "Tessere-${VERSION}.apk"
+          APK="Tessere-${VERSION}.apk"
+          TITLE="Tessere ${VERSION}"
+          if [ "$TEMP_KEY" = "true" ]; then
+            # Nome diverso, per non scambiarla con una versione definitiva.
+            APK="Tessere-${VERSION}-chiave-temporanea.apk"
+            TITLE="$TITLE (chiave temporanea)"
+          fi
+          cp app/build/outputs/apk/release/app-release.apk "$APK"
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "APK=$APK" >> "$GITHUB_ENV"
+          echo "TITLE=$TITLE" >> "$GITHUB_ENV"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -81,7 +90,7 @@ jobs:
 
           ATTENZIONE: firmata con una chiave temporanea. La build successiva non si installerà sopra questa: andrà disinstallata, perdendo le tessere inserite."
           fi
-          gh release create "v${VERSION}" "Tessere-${VERSION}.apk" \
+          gh release create "v${VERSION}" "$APK" \
             --target "$GITHUB_SHA" \
-            --title "Tessere ${VERSION}" \
+            --title "$TITLE" \
             --notes "$NOTES" $FLAGS
