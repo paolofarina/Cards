@@ -42,7 +42,10 @@ fun ListScreen(
     onOpen: (Card) -> Unit,
     onAdd: () -> Unit,
 ) {
-    val (frequent, others) = remember(cards) { splitByUse(cards) }
+    // Ricalcolato a ogni ingresso nell'elenco e a ogni modifica delle tessere.
+    val (frequent, others) = remember(cards) {
+        splitByUse(cards, System.currentTimeMillis())
+    }
 
     Scaffold(
         topBar = {
