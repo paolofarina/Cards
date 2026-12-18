@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -97,6 +98,7 @@ fun CardsApp(
 ) {
     var route by rememberSaveable { mutableStateOf("list") }
     var importNotice by rememberSaveable { mutableStateOf("") }
+    var pendingImport by remember { mutableStateOf<ImportFile?>(null) }
     val context = LocalContext.current
 
     // Controllo aggiornamenti in sottofondo, al massimo ogni due giorni, a
@@ -116,16 +118,23 @@ fun CardsApp(
         }
     }
 
-    // File aperto da un'altra app: si importa subito e si mostra l'esito.
+    // File aperto da un'altra app: prima di importare si chiede conferma,
+    // con un avviso in più se il file non porta l'intestazione di Tessere.
     LaunchedEffect(incomingFile) {
         val uri = incomingFile ?: return@LaunchedEffect
-        importNotice = try {
-            val text = withContext(Dispatchers.IO) { readTextFromUri(context, uri) }
-            importSummary(store.importJson(text))
+        try {
+            val file = withContext(Dispatchers.IO) {
+                parseImportFile(readTextFromUri(context, uri))
+            }
+            if (file.cards.isEmpty()) {
+                importNotice = "Il file non contiene tessere."
+            } else {
+                pendingImport = file
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            "Il file non contiene tessere valide."
+            importNotice = "Il file non è un file di tessere."
         }
         route = "list"
         onIncomingFileHandled()
@@ -209,6 +218,17 @@ fun CardsApp(
             },
             onAdd = { route = "new" },
             onSettings = { route = "settings" },
+        )
+    }
+
+    pendingImport?.let { file ->
+        ImportConfirmDialog(
+            file = file,
+            onConfirm = {
+                importNotice = importSummary(store.importCards(file.cards))
+                pendingImport = null
+            },
+            onDismiss = { pendingImport = null },
         )
     }
 

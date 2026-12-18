@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.LocalDate
 
@@ -40,8 +41,24 @@ fun shareCardsFile(context: Context, json: String): Boolean {
     }
 }
 
-/** Legge un file aperto con "Apri con Tessere" o scelto dall'utente. */
+/** Un file di tessere pesa pochi kB: oltre questa soglia non lo è di certo. */
+private const val MAX_IMPORT_BYTES = 2_000_000
+
+/**
+ * Legge un file aperto con "Apri con Tessere" o scelto dall'utente. Si ferma
+ * con un errore se il file è troppo grande, senza caricarlo tutto in memoria.
+ */
 fun readTextFromUri(context: Context, uri: Uri): String {
     val stream = context.contentResolver.openInputStream(uri) ?: error("File non leggibile")
-    return stream.use { it.readBytes().toString(Charsets.UTF_8) }
+    return stream.use { input ->
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            out.write(buffer, 0, count)
+            check(out.size() <= MAX_IMPORT_BYTES) { "File troppo grande" }
+        }
+        out.toString("UTF-8")
+    }
 }

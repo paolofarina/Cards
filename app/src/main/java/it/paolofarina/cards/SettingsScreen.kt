@@ -15,6 +15,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -25,6 +26,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -59,6 +61,9 @@ fun SettingsScreen(
     var message by rememberSaveable { mutableStateOf("") }
     var updateMessage by rememberSaveable { mutableStateOf("") }
 
+    // File senza intestazione di Tessere, in attesa della scelta dell'utente.
+    var pendingImport by remember { mutableStateOf<ImportFile?>(null) }
+
     // Parti già lette di un'importazione da QR divisa su più codici.
     var qrParts by rememberSaveable { mutableStateOf(listOf<String>()) }
 
@@ -89,13 +94,21 @@ fun SettingsScreen(
     ) { uri ->
         if (uri != null) {
             scope.launch {
-                message = try {
-                    val text = withContext(Dispatchers.IO) { readTextFromUri(context, uri) }
-                    importSummary(store.importJson(text))
+                try {
+                    val file = withContext(Dispatchers.IO) {
+                        parseImportFile(readTextFromUri(context, uri))
+                    }
+                    when {
+                        file.cards.isEmpty() -> message = "Il file non contiene tessere."
+                        // File prodotto da Tessere e scelto a mano: si importa subito.
+                        file.fromApp -> message = importSummary(store.importCards(file.cards))
+                        // Altrimenti si avvisa e si lascia decidere.
+                        else -> pendingImport = file
+                    }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    "File non valido: nessuna tessera importata."
+                    message = "File non valido: nessuna tessera importata."
                 }
             }
         }
@@ -292,6 +305,17 @@ fun SettingsScreen(
 
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
 
+            pendingImport?.let { file ->
+                ImportConfirmDialog(
+                    file = file,
+                    onConfirm = {
+                        message = importSummary(store.importCards(file.cards))
+                        pendingImport = null
+                    },
+                    onDismiss = { pendingImport = null },
+                )
+            }
+
             Text(
                 text = "Tessere, versione $version",
                 style = MaterialTheme.typography.bodySmall,
@@ -299,6 +323,46 @@ fun SettingsScreen(
             )
         }
     }
+}
+
+/**
+ * Conferma prima di importare un file. Se il file non porta l'intestazione
+ * di Tessere, avvisa che non è stato prodotto dall'app.
+ */
+@Composable
+fun ImportConfirmDialog(
+    file: ImportFile,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val count = file.cards.size
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(if (file.fromApp) "Importare le tessere?" else "File non creato da Tessere")
+        },
+        text = {
+            Text(
+                if (file.fromApp) {
+                    "Il file contiene $count tessere. Quelle che hai già non vengono toccate."
+                } else {
+                    "Questo file non è stato prodotto dall'app Tessere: potrebbe " +
+                        "contenere dati inutili o sbagliati.\n\n" +
+                        "Contiene $count voci. Vuoi importarle comunque?"
+                }
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(if (file.fromApp) "Importa" else "Importa comunque")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Annulla")
+            }
+        },
+    )
 }
 
 @Composable

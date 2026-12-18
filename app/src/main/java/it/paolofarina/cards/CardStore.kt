@@ -62,6 +62,9 @@ fun splitByUse(cards: List<Card>, now: Long, halfLifeDays: Int): Pair<List<Card>
     return frequent to alphabetical.filterNot { it.id in frequentIds }
 }
 
+/** Valore del campo "app" che identifica un file prodotto da Tessere. */
+const val EXPORT_APP_ID = "it.paolofarina.cards"
+
 /** Formato del file: lo stesso per il salvataggio interno e per l'esportazione. */
 fun cardsToJson(cards: List<Card>): String {
     val array = JSONArray()
@@ -77,12 +80,40 @@ fun cardsToJson(cards: List<Card>): String {
                 .put("lastUsed", card.lastUsed)
         )
     }
-    return JSONObject().put("version", 1).put("cards", array).toString(2)
+    // "app" in testa: è l'intestazione che l'importazione cerca per
+    // riconoscere i file prodotti da questa app.
+    return JSONObject()
+        .put("app", EXPORT_APP_ID)
+        .put("version", 1)
+        .put("cards", array)
+        .toString(2)
+}
+
+/** Contenuto di un file scelto per l'importazione. */
+data class ImportFile(
+    val cards: List<Card>,
+    /** Vero se il file porta l'intestazione di Tessere. */
+    val fromApp: Boolean,
+)
+
+/**
+ * Legge un file da importare. Lancia un'eccezione se non ha la struttura di
+ * un file di tessere. Un file con la struttura giusta ma senza intestazione
+ * viene letto lo stesso: sarà l'utente, avvisato, a decidere se fidarsi.
+ */
+fun parseImportFile(text: String): ImportFile {
+    val root = JSONObject(text)
+    return ImportFile(
+        cards = cardsFromJson(root),
+        fromApp = root.optString("app") == EXPORT_APP_ID,
+    )
 }
 
 /** Lancia un'eccezione se il testo non è un file di tessere valido. */
-fun cardsFromJson(text: String): List<Card> {
-    val array = JSONObject(text).getJSONArray("cards")
+fun cardsFromJson(text: String): List<Card> = cardsFromJson(JSONObject(text))
+
+private fun cardsFromJson(root: JSONObject): List<Card> {
+    val array = root.getJSONArray("cards")
     return (0 until array.length()).map { i ->
         val item = array.getJSONObject(i)
         Card(
@@ -186,9 +217,6 @@ class CardStore private constructor(context: Context) {
     }
 
     fun exportJson(): String = cardsToJson(cards.toList())
-
-    /** Lancia un'eccezione, senza modificare nulla, se il file non è valido. */
-    fun importJson(text: String): ImportResult = importCards(cardsFromJson(text))
 
     /** Aggiunge le tessere che mancano; quelle già presenti restano come sono. */
     fun importCards(imported: List<Card>): ImportResult {
