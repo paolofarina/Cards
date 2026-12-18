@@ -77,6 +77,12 @@ jobs:
             TITLE="$TITLE (chiave temporanea)"
           fi
           cp app/build/outputs/apk/release/app-release.apk "$APK"
+          if [ "$TEMP_KEY" != "true" ]; then
+            # Copia con nome fisso: il link
+            # .../releases/latest/download/Tessere.apk porta sempre
+            # all'ultima versione stabile.
+            cp "$APK" Tessere.apk
+          fi
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "APK=$APK" >> "$GITHUB_ENV"
           echo "TITLE=$TITLE" >> "$GITHUB_ENV"
@@ -100,7 +106,11 @@ jobs:
 
           ATTENZIONE: firmata con una chiave temporanea. La build successiva non si installerà sopra questa: andrà disinstallata, perdendo le tessere inserite."
           fi
-          gh release create "v${VERSION}" "$APK" \
+          FILES=("$APK")
+          if [ -f Tessere.apk ]; then
+            FILES+=("Tessere.apk")
+          fi
+          gh release create "v${VERSION}" "${FILES[@]}" \
             --target "$GITHUB_SHA" \
             --title "$TITLE" \
             --notes "$NOTES" $FLAGS

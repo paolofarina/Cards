@@ -8,7 +8,8 @@ App Android ("Tessere") per tenere le tessere fedeltà sul telefono: leggera, se
 - Elenco a riquadri colorati, con le tessere più usate di recente in cima.
 - Codice a tutto schermo con luminosità al massimo, pronto per la cassa.
 - Modifica ed eliminazione.
-- Esportazione e importazione su file, per cambiare telefono o condividere le tessere.
+- Condivisione delle tessere: file da mandare con Drive, posta o WhatsApp, oppure un QR da inquadrare con l'altro telefono.
+- "Apri con Tessere": toccando un file di tessere in un'altra app parte l'importazione.
 - Controllo degli aggiornamenti ogni due giorni, con avviso nell'elenco.
 
 ## Come si installa
@@ -19,6 +20,9 @@ Ogni push avvia la compilazione su GitHub Actions. L'APK finisce nella pagina **
 - Le build dai rami di lavoro sono marcate "prerelease" e l'app le ignora.
 
 Il controllo degli aggiornamenti legge l'ultima release dalle API pubbliche di GitHub, quindi funziona finché il repository resta pubblico.
+
+Link fisso all'ultima versione stabile:
+`https://github.com/paolofarina/Cards/releases/latest/download/Tessere.apk`
 
 ## Firma
 

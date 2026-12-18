@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Unica cartella che l'app può prestare ad altre app: il file da condividere. -->
+<paths>
+    <cache-path name="share" path="share/" />
+</paths>

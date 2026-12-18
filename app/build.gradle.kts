@@ -65,6 +65,9 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.activity:activity-compose:1.9.3")
+    // Già presente come dipendenza di activity-compose; dichiarata perché
+    // usiamo direttamente FileProvider per condividere il file delle tessere.
+    implementation("androidx.core:core:1.13.1")
 
     // Unica libreria esterna: scansione (fotocamera) e generazione dei codici.
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")

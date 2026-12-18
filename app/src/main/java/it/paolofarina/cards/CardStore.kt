@@ -99,6 +99,14 @@ fun cardsFromJson(text: String): List<Card> {
 
 data class ImportResult(val added: Int, val skipped: Int)
 
+/** Esito dell'importazione, in una frase per l'utente. */
+fun importSummary(result: ImportResult): String = when {
+    result.added == 0 && result.skipped == 0 -> "Nessuna tessera trovata."
+    result.added == 0 -> "Nessuna tessera nuova: quelle trovate c'erano già."
+    result.skipped == 0 -> "Importate ${result.added} tessere."
+    else -> "Importate ${result.added} tessere, ${result.skipped} già presenti."
+}
+
 /**
  * Unisce le tessere importate a quelle presenti. Una tessera è "già
  * presente" se ha lo stesso identificativo oppure lo stesso codice nello
@@ -130,7 +138,23 @@ fun mergeImported(existing: List<Card>, imported: List<Card>): Pair<List<Card>, 
  * Tessere salvate in un solo file JSON nella memoria privata dell'app.
  * Nessun database: sono poche decine di righe.
  */
-class CardStore(context: Context) {
+class CardStore private constructor(context: Context) {
+
+    companion object {
+        @Volatile
+        private var instance: CardStore? = null
+
+        /**
+         * Un solo elenco per tutta l'app. Aprendo un file di tessere da
+         * un'altra app, Android può creare una seconda schermata: se ognuna
+         * avesse il suo elenco in memoria, l'ultima a salvare cancellerebbe
+         * le modifiche dell'altra.
+         */
+        fun shared(context: Context): CardStore =
+            instance ?: synchronized(this) {
+                instance ?: CardStore(context.applicationContext).also { instance = it }
+            }
+    }
 
     private val file = File(context.filesDir, "cards.json")
 
@@ -164,8 +188,11 @@ class CardStore(context: Context) {
     fun exportJson(): String = cardsToJson(cards.toList())
 
     /** Lancia un'eccezione, senza modificare nulla, se il file non è valido. */
-    fun importJson(text: String): ImportResult {
-        val (merged, result) = mergeImported(cards.toList(), cardsFromJson(text))
+    fun importJson(text: String): ImportResult = importCards(cardsFromJson(text))
+
+    /** Aggiunge le tessere che mancano; quelle già presenti restano come sono. */
+    fun importCards(imported: List<Card>): ImportResult {
+        val (merged, result) = mergeImported(cards.toList(), imported)
         if (result.added > 0) {
             cards.clear()
             cards.addAll(merged)

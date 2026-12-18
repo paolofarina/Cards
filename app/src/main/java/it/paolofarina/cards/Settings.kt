@@ -16,7 +16,7 @@ val HALF_LIFE_OPTIONS: List<Pair<Int, String>> = listOf(
 )
 
 /** Impostazioni dell'app, salvate nelle preferenze di Android. */
-class Settings(context: Context) {
+class Settings private constructor(context: Context) {
 
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
@@ -68,11 +68,20 @@ class Settings(context: Context) {
         return if (code > 0 && name != null && url != null) UpdateInfo(code, name, url) else null
     }
 
-    private companion object {
-        const val KEY_HALF_LIFE = "halfLifeDays"
-        const val KEY_LAST_CHECK = "lastUpdateCheck"
-        const val KEY_UPDATE_CODE = "updateVersionCode"
-        const val KEY_UPDATE_NAME = "updateVersionName"
-        const val KEY_UPDATE_URL = "updateUrl"
+    companion object {
+        private const val KEY_HALF_LIFE = "halfLifeDays"
+        private const val KEY_LAST_CHECK = "lastUpdateCheck"
+        private const val KEY_UPDATE_CODE = "updateVersionCode"
+        private const val KEY_UPDATE_NAME = "updateVersionName"
+        private const val KEY_UPDATE_URL = "updateUrl"
+
+        @Volatile
+        private var instance: Settings? = null
+
+        /** Un'unica istanza per tutta l'app, come per l'elenco delle tessere. */
+        fun shared(context: Context): Settings =
+            instance ?: synchronized(this) {
+                instance ?: Settings(context.applicationContext).also { instance = it }
+            }
     }
 }

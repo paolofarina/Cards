@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -101,7 +102,12 @@ fun ViewScreen(
 }
 
 @Composable
-fun BarcodeImage(code: String, format: String, modifier: Modifier = Modifier) {
+fun BarcodeImage(
+    code: String,
+    format: String,
+    modifier: Modifier = Modifier,
+    max2DHeight: Dp = 280.dp,
+) {
     BoxWithConstraints(
         modifier = modifier.fillMaxWidth(),
         contentAlignment = Alignment.Center,
@@ -109,9 +115,9 @@ fun BarcodeImage(code: String, format: String, modifier: Modifier = Modifier) {
         val density = LocalDensity.current
         val maxWidthPx = constraints.maxWidth
         val barHeightPx = with(density) { 130.dp.roundToPx() }
-        val max2DHeightPx = with(density) { 280.dp.roundToPx() }
+        val max2DHeightPx = with(density) { max2DHeight.roundToPx() }
 
-        val bitmap = remember(code, format, maxWidthPx) {
+        val bitmap = remember(code, format, maxWidthPx, max2DHeightPx) {
             buildBarcodeBitmap(code, format, maxWidthPx, barHeightPx, max2DHeightPx)
         }
 
@@ -137,7 +143,7 @@ fun BarcodeImage(code: String, format: String, modifier: Modifier = Modifier) {
 
 /** Luminosità al massimo e schermo sempre acceso finché la tessera è aperta. */
 @Composable
-private fun MaxBrightness() {
+fun MaxBrightness() {
     val context = LocalContext.current
     DisposableEffect(Unit) {
         val window = context.findActivity()?.window

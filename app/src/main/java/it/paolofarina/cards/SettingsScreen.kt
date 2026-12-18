@@ -38,6 +38,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -49,12 +51,18 @@ import java.time.LocalDate
 fun SettingsScreen(
     store: CardStore,
     settings: Settings,
+    onShareQr: () -> Unit,
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var message by rememberSaveable { mutableStateOf("") }
     var updateMessage by rememberSaveable { mutableStateOf("") }
+
+    // Parti già lette di un'importazione da QR divisa su più codici.
+    var qrParts by rememberSaveable { mutableStateOf(listOf<String>()) }
+
+    val hasCards = store.cards.isNotEmpty()
 
     // Il file lo sceglie l'utente (Download, Drive...): non servono permessi.
     val exporter = rememberLauncherForActivityResult(
@@ -66,9 +74,11 @@ fun SettingsScreen(
             scope.launch {
                 message = try {
                     withContext(Dispatchers.IO) { writeText(context, uri, text) }
-                    "Esportate $count tessere."
+                    "Salvate $count tessere."
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
-                    "Esportazione non riuscita."
+                    "Salvataggio non riuscito."
                 }
             }
         }
@@ -80,15 +90,34 @@ fun SettingsScreen(
         if (uri != null) {
             scope.launch {
                 message = try {
-                    val text = withContext(Dispatchers.IO) { readText(context, uri) }
-                    val result = store.importJson(text)
-                    when {
-                        result.added == 0 && result.skipped == 0 -> "Il file non contiene tessere."
-                        result.skipped == 0 -> "Importate ${result.added} tessere."
-                        else -> "Importate ${result.added} tessere, ${result.skipped} già presenti."
-                    }
+                    val text = withContext(Dispatchers.IO) { readTextFromUri(context, uri) }
+                    importSummary(store.importJson(text))
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
                     "File non valido: nessuna tessera importata."
+                }
+            }
+        }
+    }
+
+    val qrScanner = rememberLauncherForActivityResult(ScanContract()) { result ->
+        val contents = result.contents
+        if (contents != null) {
+            when (val step = acceptQrPart(qrParts, contents)) {
+                is QrStep.Invalid -> {
+                    message = "Questo QR non contiene tessere."
+                }
+
+                is QrStep.NeedMore -> {
+                    qrParts = step.parts
+                    message = "Letti ${step.have} QR su ${step.total}: " +
+                        "passa al successivo sull'altro telefono e tocca \"Leggi il QR successivo\"."
+                }
+
+                is QrStep.Complete -> {
+                    qrParts = emptyList()
+                    message = importSummary(store.importCards(step.cards))
                 }
             }
         }
@@ -120,20 +149,45 @@ fun SettingsScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SectionTitle("Backup")
+            SectionTitle("Condividi le tessere")
             Text(
-                text = "Il file contiene tutte le tessere. Serve per cambiare telefono " +
-                    "o per passarle a un familiare: l'importazione aggiunge quelle " +
-                    "che mancano e non tocca quelle già presenti.",
+                text = "Per passarle a un altro telefono o tenerne una copia. " +
+                    "Con \"Condividi\" scegli tu dove mandare il file: Drive, posta, WhatsApp.",
                 style = MaterialTheme.typography.bodyMedium,
             )
             Button(
-                onClick = { exporter.launch("tessere-${LocalDate.now()}.json") },
-                enabled = store.cards.isNotEmpty(),
+                onClick = {
+                    if (!shareCardsFile(context, store.exportJson())) {
+                        message = "Condivisione non riuscita."
+                    }
+                },
+                enabled = hasCards,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("Esporta tessere")
+                Text("Condividi")
             }
+            OutlinedButton(
+                onClick = onShareQr,
+                enabled = hasCards,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Condividi con QR")
+            }
+            OutlinedButton(
+                onClick = { exporter.launch("tessere-${LocalDate.now()}.json") },
+                enabled = hasCards,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("Salva su file")
+            }
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+
+            SectionTitle("Importa")
+            Text(
+                text = "Aggiunge le tessere che mancano e non tocca quelle già presenti.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
             OutlinedButton(
                 onClick = {
                     // Alcune app di file non riconoscono il tipo JSON:
@@ -142,7 +196,20 @@ fun SettingsScreen(
                 },
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text("Importa tessere")
+                Text("Importa da file")
+            }
+            OutlinedButton(
+                onClick = {
+                    val options = ScanOptions()
+                    options.setDesiredBarcodeFormats("QR_CODE")
+                    options.setPrompt("Inquadra il QR mostrato dall'altro telefono")
+                    options.setBeepEnabled(false)
+                    options.setOrientationLocked(true)
+                    qrScanner.launch(options)
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(if (qrParts.isEmpty()) "Importa da QR" else "Leggi il QR successivo")
             }
             if (message.isNotEmpty()) {
                 Text(
@@ -243,10 +310,4 @@ private fun writeText(context: Context, uri: Uri, text: String) {
     val stream = context.contentResolver.openOutputStream(uri)
         ?: error("File non scrivibile")
     stream.use { it.write(text.toByteArray(Charsets.UTF_8)) }
-}
-
-private fun readText(context: Context, uri: Uri): String {
-    val stream = context.contentResolver.openInputStream(uri)
-        ?: error("File non leggibile")
-    return stream.use { it.readBytes().toString(Charsets.UTF_8) }
 }

@@ -1,5 +1,7 @@
 package it.paolofarina.cards
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -7,7 +9,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -16,23 +21,51 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
+
+    /** Aumenta a ogni ritorno in primo piano: fa ripartire il controllo aggiornamenti. */
+    private var resumeCount by mutableIntStateOf(0)
+
+    /** File di tessere ricevuto con "Apri con Tessere", ancora da importare. */
+    private var incomingFile by mutableStateOf<Uri?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        val store = CardStore(applicationContext)
-        val settings = Settings(applicationContext)
+        val store = CardStore.shared(this)
+        val settings = Settings.shared(this)
+
+        // Solo al primo avvio della schermata: dopo una rotazione il file
+        // è già stato importato.
+        if (savedInstanceState == null && intent?.action == Intent.ACTION_VIEW) {
+            incomingFile = intent?.data
+        }
+
         setContent {
             CardsTheme {
-                CardsApp(store, settings)
+                CardsApp(
+                    store = store,
+                    settings = settings,
+                    resumeCount = resumeCount,
+                    incomingFile = incomingFile,
+                    onIncomingFileHandled = { incomingFile = null },
+                )
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumeCount++
     }
 }
 
@@ -51,17 +84,25 @@ fun CardsTheme(content: @Composable () -> Unit) {
 
 /**
  * Navigazione minima, senza librerie: la schermata corrente è una stringa
- * ("list", "new", "settings", "view:ID", "edit:ID") che sopravvive alla
- * rotazione.
+ * ("list", "new", "settings", "qr", "view:ID", "edit:ID") che sopravvive
+ * alla rotazione.
  */
 @Composable
-fun CardsApp(store: CardStore, settings: Settings) {
+fun CardsApp(
+    store: CardStore,
+    settings: Settings,
+    resumeCount: Int,
+    incomingFile: Uri?,
+    onIncomingFileHandled: () -> Unit,
+) {
     var route by rememberSaveable { mutableStateOf("list") }
+    var importNotice by rememberSaveable { mutableStateOf("") }
     val context = LocalContext.current
 
-    // Controllo aggiornamenti in sottofondo, al massimo ogni due giorni.
-    // Senza rete non succede nulla: si riprova al prossimo avvio.
-    LaunchedEffect(Unit) {
+    // Controllo aggiornamenti in sottofondo, al massimo ogni due giorni, a
+    // ogni ritorno in primo piano. Senza rete non succede nulla: si riprova
+    // la volta successiva.
+    LaunchedEffect(resumeCount) {
         settings.dropUpdateIfInstalled(installedVersionCode(context))
         val elapsed = System.currentTimeMillis() - settings.lastUpdateCheck
         if (elapsed >= UPDATE_CHECK_INTERVAL_MS) {
@@ -75,18 +116,38 @@ fun CardsApp(store: CardStore, settings: Settings) {
         }
     }
 
+    // File aperto da un'altra app: si importa subito e si mostra l'esito.
+    LaunchedEffect(incomingFile) {
+        val uri = incomingFile ?: return@LaunchedEffect
+        importNotice = try {
+            val text = withContext(Dispatchers.IO) { readTextFromUri(context, uri) }
+            importSummary(store.importJson(text))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            "Il file non contiene tessere valide."
+        }
+        route = "list"
+        onIncomingFileHandled()
+    }
+
     val id = route.substringAfter(':', "")
     val card = if (id.isEmpty()) null else store.get(id)
     val screen = when {
         route == "new" -> "new"
         route == "settings" -> "settings"
+        route == "qr" -> "qr"
         route.startsWith("view:") && card != null -> "view"
         route.startsWith("edit:") && card != null -> "edit"
         else -> "list"
     }
 
     BackHandler(enabled = screen != "list") {
-        route = if (screen == "edit") "view:$id" else "list"
+        route = when (screen) {
+            "edit" -> "view:$id"
+            "qr" -> "settings"
+            else -> "list"
+        }
     }
 
     when (screen) {
@@ -128,7 +189,13 @@ fun CardsApp(store: CardStore, settings: Settings) {
         "settings" -> SettingsScreen(
             store = store,
             settings = settings,
+            onShareQr = { route = "qr" },
             onBack = { route = "list" },
+        )
+
+        "qr" -> QrShareScreen(
+            cards = store.cards.toList(),
+            onBack = { route = "settings" },
         )
 
         else -> ListScreen(
@@ -142,6 +209,19 @@ fun CardsApp(store: CardStore, settings: Settings) {
             },
             onAdd = { route = "new" },
             onSettings = { route = "settings" },
+        )
+    }
+
+    if (importNotice.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { importNotice = "" },
+            title = { Text("Importazione") },
+            text = { Text(importNotice) },
+            confirmButton = {
+                TextButton(onClick = { importNotice = "" }) {
+                    Text("OK")
+                }
+            },
         )
     }
 }

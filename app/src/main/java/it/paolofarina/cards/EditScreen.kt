@@ -30,12 +30,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -56,6 +59,8 @@ fun EditScreen(
     var format by rememberSaveable { mutableStateOf(existing?.format ?: DEFAULT_FORMAT) }
     var formatMenuOpen by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
+    val nameFocus = remember { FocusRequester() }
+    var nameFocusRequests by remember { mutableStateOf(0) }
 
     // La scansione compila codice e formato: è il modo più sicuro per
     // ottenere una tessera che in cassa viene letta.
@@ -64,6 +69,14 @@ fun EditScreen(
         if (contents != null) {
             code = contents
             format = result.formatName ?: DEFAULT_FORMAT
+            // Resta solo il nome da scrivere: portiamo lì il cursore.
+            if (name.isBlank()) nameFocusRequests++
+        }
+    }
+
+    LaunchedEffect(nameFocusRequests) {
+        if (nameFocusRequests > 0) {
+            runCatching { nameFocus.requestFocus() }
         }
     }
 
@@ -142,7 +155,9 @@ fun EditScreen(
                 label = { Text("Nome") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(nameFocus),
             )
 
             OutlinedTextField(
