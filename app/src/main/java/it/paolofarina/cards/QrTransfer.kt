@@ -207,7 +207,8 @@ fun acceptQrPart(collected: List<String>, scanned: String): QrStep {
         val text = inflate(base45Decode(packed)).toString(Charsets.UTF_8)
         val cards = text.split("\n").filter { it.isNotEmpty() }.map { line ->
             val fields = line.split("\t")
-            require(fields.size == 3) { "Riga non valida" }
+            // Almeno tre campi: quelli in più, di versioni future, si ignorano.
+            require(fields.size >= 3) { "Riga non valida" }
             Card(
                 id = UUID.randomUUID().toString(),
                 name = unescapeField(fields[0]),

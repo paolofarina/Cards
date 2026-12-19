@@ -18,6 +18,11 @@ data class Card(
     val score: Double = 0.0,
     /** Ultima apertura dall'elenco, in millisecondi. 0 se mai aperta. */
     val lastUsed: Long = 0L,
+    /**
+     * Sito da cui prendere il logo, scritto a mano. Vuoto: decide il
+     * catalogo in base al nome. Vedi [logoDomainFor].
+     */
+    val site: String = "",
 )
 
 /** Quante tessere al massimo finiscono nella sezione "Più usate". */
@@ -78,6 +83,7 @@ fun cardsToJson(cards: List<Card>): String {
                 .put("uses", card.uses)
                 .put("score", card.score)
                 .put("lastUsed", card.lastUsed)
+                .put("site", card.site)
         )
     }
     // "app" in testa: è l'intestazione che l'importazione cerca per
@@ -124,6 +130,7 @@ private fun cardsFromJson(root: JSONObject): List<Card> {
             uses = item.optInt("uses", 0),
             score = item.optDouble("score", 0.0),
             lastUsed = item.optLong("lastUsed", 0L),
+            site = item.optString("site", ""),
         )
     }
 }

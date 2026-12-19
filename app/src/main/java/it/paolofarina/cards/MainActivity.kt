@@ -100,6 +100,8 @@ fun CardsApp(
     var importNotice by rememberSaveable { mutableStateOf("") }
     var pendingImport by remember { mutableStateOf<ImportFile?>(null) }
     val context = LocalContext.current
+    // Null quando i loghi sono disattivati: nessuna schermata li cerca.
+    val logoStore = if (settings.logosEnabled) LogoStore.shared(context) else null
 
     // Controllo aggiornamenti in sottofondo, al massimo ogni due giorni, a
     // ogni ritorno in primo piano. Senza rete non succede nulla: si riprova
@@ -163,6 +165,7 @@ fun CardsApp(
         "new" -> key(route) {
             EditScreen(
                 existing = null,
+                logoStore = logoStore,
                 onSave = { saved ->
                     store.save(saved)
                     route = "view:${saved.id}"
@@ -175,6 +178,7 @@ fun CardsApp(
         "edit" -> key(route) {
             EditScreen(
                 existing = card,
+                logoStore = logoStore,
                 onSave = { saved ->
                     store.save(saved)
                     route = "view:$id"
@@ -210,6 +214,7 @@ fun CardsApp(
         else -> ListScreen(
             cards = store.cards.toList(),
             halfLifeDays = settings.halfLifeDays,
+            logoStore = logoStore,
             update = settings.availableUpdate,
             onDownloadUpdate = { settings.availableUpdate?.let { openUrl(context, it.url) } },
             onOpen = { opened ->

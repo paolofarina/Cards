@@ -24,6 +24,10 @@ class Settings private constructor(context: Context) {
     var halfLifeDays by mutableIntStateOf(prefs.getInt(KEY_HALF_LIFE, DEFAULT_HALF_LIFE_DAYS))
         private set
 
+    /** Se scaricare e mostrare i loghi dei negozi. */
+    var logosEnabled by mutableStateOf(prefs.getBoolean(KEY_LOGOS, true))
+        private set
+
     /** Quando è riuscito l'ultimo controllo degli aggiornamenti. 0 se mai. */
     var lastUpdateCheck: Long = prefs.getLong(KEY_LAST_CHECK, 0L)
         private set
@@ -35,6 +39,11 @@ class Settings private constructor(context: Context) {
     fun updateHalfLife(days: Int) {
         halfLifeDays = days
         prefs.edit().putInt(KEY_HALF_LIFE, days).apply()
+    }
+
+    fun updateLogosEnabled(enabled: Boolean) {
+        logosEnabled = enabled
+        prefs.edit().putBoolean(KEY_LOGOS, enabled).apply()
     }
 
     fun saveUpdateCheck(now: Long, update: UpdateInfo?) {
@@ -70,6 +79,7 @@ class Settings private constructor(context: Context) {
 
     companion object {
         private const val KEY_HALF_LIFE = "halfLifeDays"
+        private const val KEY_LOGOS = "logosEnabled"
         private const val KEY_LAST_CHECK = "lastUpdateCheck"
         private const val KEY_UPDATE_CODE = "updateVersionCode"
         private const val KEY_UPDATE_NAME = "updateVersionName"

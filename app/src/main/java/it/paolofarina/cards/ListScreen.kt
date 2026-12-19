@@ -1,5 +1,6 @@
 package it.paolofarina.cards
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -30,6 +32,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,6 +49,8 @@ import androidx.compose.ui.unit.sp
 fun ListScreen(
     cards: List<Card>,
     halfLifeDays: Int,
+    /** Null se i loghi sono disattivati nelle impostazioni. */
+    logoStore: LogoStore?,
     update: UpdateInfo?,
     onOpen: (Card) -> Unit,
     onAdd: () -> Unit,
@@ -100,7 +105,12 @@ fun ListScreen(
                     )
                 }
             } else {
-                CardGrid(frequent = frequent, others = others, onOpen = onOpen)
+                CardGrid(
+                    frequent = frequent,
+                    others = others,
+                    logoStore = logoStore,
+                    onOpen = onOpen,
+                )
             }
         }
     }
@@ -135,6 +145,7 @@ private fun UpdateBanner(update: UpdateInfo, onDownload: () -> Unit) {
 private fun CardGrid(
     frequent: List<Card>,
     others: List<Card>,
+    logoStore: LogoStore?,
     onOpen: (Card) -> Unit,
 ) {
     LazyVerticalGrid(
@@ -150,7 +161,7 @@ private fun CardGrid(
                 SectionLabel("Più usate")
             }
             items(frequent, key = { it.id }) { card ->
-                CardTile(card = card, onClick = { onOpen(card) })
+                CardTile(card = card, logoStore = logoStore, onClick = { onOpen(card) })
             }
             if (others.isNotEmpty()) {
                 item(key = "header-others", span = { GridItemSpan(maxLineSpan) }) {
@@ -159,7 +170,7 @@ private fun CardGrid(
             }
         }
         items(others, key = { it.id }) { card ->
-            CardTile(card = card, onClick = { onOpen(card) })
+            CardTile(card = card, logoStore = logoStore, onClick = { onOpen(card) })
         }
     }
 }
@@ -175,23 +186,48 @@ private fun SectionLabel(text: String) {
 }
 
 @Composable
-private fun CardTile(card: Card, onClick: () -> Unit) {
+private fun CardTile(card: Card, logoStore: LogoStore?, onClick: () -> Unit) {
+    // Catena riconosciuta dal nome: dà il colore del riquadro e, salvo un
+    // sito scritto a mano nella tessera, anche il logo.
+    val brand = remember(card.name) { findBrand(card.name) }
+    val logoDomain = remember(card.name, card.site) { logoDomainFor(card.name, card.site) }
+    val logo = if (logoStore != null && logoDomain != null) logoStore.logos[logoDomain] else null
+
+    // Il logo si carica dal telefono o, la prima volta, dalla rete.
+    LaunchedEffect(logoDomain, logoStore, logoStore?.generation) {
+        if (logoStore != null && logoDomain != null) logoStore.ensure(logoDomain)
+    }
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(1.586f) // proporzioni di una tessera vera
             .clip(RoundedCornerShape(14.dp))
-            .background(tileColor(card.name))
+            .background(brand?.let { Color(it.color) } ?: tileColor(card.name))
             .clickable(onClick = onClick)
             .padding(12.dp),
     ) {
-        Text(
-            text = initials(card.name),
-            color = Color.White.copy(alpha = 0.28f),
-            fontSize = 40.sp,
-            fontWeight = FontWeight.Black,
-            modifier = Modifier.align(Alignment.TopEnd),
-        )
+        if (logo != null) {
+            // Fondo bianco: molti loghi hanno lo sfondo trasparente.
+            Image(
+                bitmap = logo,
+                contentDescription = null,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color.White)
+                    .padding(4.dp),
+            )
+        } else {
+            Text(
+                text = initials(card.name),
+                color = Color.White.copy(alpha = 0.28f),
+                fontSize = 40.sp,
+                fontWeight = FontWeight.Black,
+                modifier = Modifier.align(Alignment.TopEnd),
+            )
+        }
         Text(
             text = card.name,
             color = Color.White,

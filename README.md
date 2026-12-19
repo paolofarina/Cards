@@ -10,6 +10,7 @@ App Android ("Tessere") per tenere le tessere fedeltà sul telefono: leggera, se
 - Modifica ed eliminazione.
 - Condivisione delle tessere: file da mandare con Drive, posta o WhatsApp, oppure un QR da inquadrare con l'altro telefono.
 - "Apri con Tessere": toccando un file di tessere in un'altra app parte l'importazione.
+- Loghi dei negozi: per le catene in catalogo, o per il sito scritto nella tessera, il logo viene scaricato una volta e conservato sul telefono.
 - Controllo degli aggiornamenti ogni due giorni, con avviso nell'elenco.
 
 ## Come si installa
@@ -32,6 +33,10 @@ Perché un aggiornamento si installi sopra la versione precedente, tutti gli APK
 - `SIGNING_PASSWORD`: la password del keystore.
 
 Se i secret mancano, la build usa una chiave temporanea: l'APK funziona, ma quello successivo non si installerà sopra.
+
+## Loghi
+
+Il catalogo delle catene è in `Catalog.kt`: nome, sito e colore del riquadro. I loghi non sono nel repository: l'app li chiede al sito della catena (`/apple-touch-icon.png`) e, se non lo trova, a due servizi pubblici di icone (Google e DuckDuckGo), che in quel caso vedono il nome del sito. Per aggiungere una catena basta una riga nel catalogo; per un singolo negozio basta scrivere il suo sito nella tessera.
 
 ## Struttura
 

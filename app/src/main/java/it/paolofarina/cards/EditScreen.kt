@@ -1,13 +1,18 @@
 package it.paolofarina.cards
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -25,6 +30,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,20 +42,26 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
+import kotlinx.coroutines.delay
 import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditScreen(
     existing: Card?,
+    /** Null se i loghi sono disattivati nelle impostazioni. */
+    logoStore: LogoStore?,
     onSave: (Card) -> Unit,
     onDelete: (() -> Unit)?,
     onBack: () -> Unit,
@@ -57,6 +69,7 @@ fun EditScreen(
     var name by rememberSaveable { mutableStateOf(existing?.name ?: "") }
     var code by rememberSaveable { mutableStateOf(existing?.code ?: "") }
     var format by rememberSaveable { mutableStateOf(existing?.format ?: DEFAULT_FORMAT) }
+    var site by rememberSaveable { mutableStateOf(existing?.site ?: "") }
     var formatMenuOpen by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val nameFocus = remember { FocusRequester() }
@@ -85,17 +98,36 @@ fun EditScreen(
         cleanCode.isNotEmpty() && encodeBarcode(cleanCode, format) != null
     }
 
+    // Catalogo: suggerimenti mentre si scrive e catena riconosciuta dal nome.
+    val suggestions = remember(name) { suggestBrands(name) }
+    val brand = remember(name) { findBrand(name) }
+
+    val cleanSite = site.trim()
+    val siteOptOut = cleanSite.lowercase() in SITE_OPT_OUT
+    val siteInvalid = cleanSite.isNotEmpty() && !siteOptOut && cleanDomain(cleanSite) == null
+    val logoDomain = remember(name, cleanSite) { logoDomainFor(name, cleanSite) }
+    val previewLogo = if (logoStore != null && logoDomain != null) logoStore.logos[logoDomain] else null
+
+    // Breve attesa: mentre si scrive il sito non parte una ricerca a ogni lettera.
+    LaunchedEffect(logoDomain, logoStore) {
+        if (logoStore != null && logoDomain != null) {
+            delay(700)
+            logoStore.ensure(logoDomain)
+        }
+    }
+
     val canSave = name.isNotBlank() && codeIsValid
     val save = {
         val trimmedName = name.trim()
         onSave(
             // In modifica si conserva il contatore di aperture.
-            existing?.copy(name = trimmedName, code = cleanCode, format = format)
+            existing?.copy(name = trimmedName, code = cleanCode, format = format, site = cleanSite)
                 ?: Card(
                     id = UUID.randomUUID().toString(),
                     name = trimmedName,
                     code = cleanCode,
                     format = format,
+                    site = cleanSite,
                 )
         )
     }
@@ -160,6 +192,20 @@ fun EditScreen(
                     .focusRequester(nameFocus),
             )
 
+            if (suggestions.isNotEmpty()) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    suggestions.forEach { suggestion ->
+                        SuggestionChip(
+                            onClick = { name = suggestion.name },
+                            label = { Text(suggestion.name) },
+                        )
+                    }
+                }
+            }
+
             OutlinedTextField(
                 value = code,
                 onValueChange = { code = it },
@@ -189,6 +235,49 @@ fun EditScreen(
                                 format = id
                                 formatMenuOpen = false
                             },
+                        )
+                    }
+                }
+            }
+
+            if (logoStore != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    OutlinedTextField(
+                        value = site,
+                        onValueChange = { site = it },
+                        label = { Text("Sito per il logo (facoltativo)") },
+                        placeholder = { Text(brand?.domain ?: "nomenegozio.it") },
+                        singleLine = true,
+                        isError = siteInvalid,
+                        supportingText = {
+                            Text(
+                                when {
+                                    siteInvalid -> "Scrivi solo il sito, per esempio conad.it"
+                                    siteOptOut -> "Nessun logo per questa tessera."
+                                    cleanSite.isNotEmpty() -> "Il logo viene preso da questo sito."
+                                    brand != null -> "Logo preso da ${brand.domain}. Scrivi \"no\" per non mostrarlo."
+                                    else -> "Negozio non in catalogo: scrivi qui il suo sito per avere il logo."
+                                }
+                            )
+                        },
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.None,
+                            keyboardType = KeyboardType.Uri,
+                        ),
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (previewLogo != null) {
+                        Image(
+                            bitmap = previewLogo,
+                            contentDescription = "Logo",
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.White)
+                                .padding(4.dp),
                         )
                     }
                 }

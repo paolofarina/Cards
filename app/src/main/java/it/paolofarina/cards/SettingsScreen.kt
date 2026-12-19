@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -25,6 +26,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -60,6 +62,7 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     var message by rememberSaveable { mutableStateOf("") }
     var updateMessage by rememberSaveable { mutableStateOf("") }
+    var logoMessage by rememberSaveable { mutableStateOf("") }
 
     // File senza intestazione di Tessere, in attesa della scelta dell'utente.
     var pendingImport by remember { mutableStateOf<ImportFile?>(null) }
@@ -254,6 +257,47 @@ fun SettingsScreen(
                 ) {
                     RadioButton(selected = selected, onClick = null)
                     Text(text = label, modifier = Modifier.padding(start = 12.dp))
+                }
+            }
+
+            HorizontalDivider(Modifier.padding(vertical = 8.dp))
+
+            SectionTitle("Loghi")
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .toggleable(
+                        value = settings.logosEnabled,
+                        role = Role.Switch,
+                        onValueChange = { settings.updateLogosEnabled(it) },
+                    )
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(text = "Mostra i loghi dei negozi", modifier = Modifier.weight(1f))
+                Switch(checked = settings.logosEnabled, onCheckedChange = null)
+            }
+            Text(
+                text = "Per le catene in catalogo, o per il sito scritto nella tessera, " +
+                    "il logo viene scaricato una volta e conservato sul telefono.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            if (settings.logosEnabled) {
+                OutlinedButton(
+                    onClick = {
+                        LogoStore.shared(context).forgetMisses()
+                        logoMessage = "Riprovo alla prossima apertura dell'elenco."
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Riprova i loghi mancanti")
+                }
+                if (logoMessage.isNotEmpty()) {
+                    Text(
+                        text = logoMessage,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
                 }
             }
 
